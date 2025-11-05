@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Custom AI Text Generator</title>
+    <!-- Load Tailwind CSS from CDN for easy utility-first styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom font and base styles */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color:white;
+        }
+        /* Custom scrollbar for better aesthetics */
+        #chat-output::-webkit-scrollbar {
+            width: 8px;
+        }
+        #chat-output::-webkit-scrollbar-thumb {
+            background-color: #7694b9;
+            border-radius: 4px;
+        }
+        /* Style for the citation container */
+        .citation-item {
+            display: inline-block;
+            margin-right: 8px;
+            margin-bottom: 4px;
+            padding: 4px 8px;
+            background-color: #e0f2f1; /* Light cyan */
+            color: #047857; /* Dark green */
+            border-radius: 9999px; /* Fully rounded pill shape */
+            font-size: 0.75rem;
+            text-decoration: none;
+            transition: background-color 0.2s;
+        }
+        .citation-item:hover {
+            background-color: #ccfbf1;
+        }
+    </style>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'gemini-blue': '#4285F4',
+                        'gemini-dark': '#1e293b',
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+
+    <!-- Main Container -->
+    <div class="w-full max-w-4xl bg-white shadow-2xl rounded-xl flex flex-col h-[90vh]">
+
+        <!-- Header -->
+        <header>
+            <h1 style="color: rgb(0, 0, 0); font-size: 2.5rem; font-weight: bold; text-align: center; padding: 1.5rem 0; border-bottom: 2px solid #e5e7eb;">
+                FatGPT
+            </h1>
+        </header>
+
+        <!-- Chat Output Area -->
+        <div id="chat-output" class="flex-grow p-6 overflow-y-auto space-y-6">
+            <div class="flex flex-col items-center justify-center h-full text-center text-gray-500">
+                <svg class="w-12 h-12 text-gemini-blue mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M3.636 5.636l.707.707M12 21v-1m6.364-1.636l-.707-.707M3.636 18.364l.707-.707M16 12H8m4 4v2m-4-2H5m14 0h-3m-8-2v-4m4 4v-4m0 0v-4m0 8h-4m4 0h4m-4-4v-4m-4 8H5m14 0h-3m-8-2v-4m4 4v-4m0 0v-4m0 8h-4m4 0h4m-4-4v-4m-4 8H5m14 0h-3m-8-2v-4m4 4v-4m0 0v-4m0 8h-4m4 0h4m-4-4v-4m-4 8H5m14 0h-3m-8-2v-4m4 4v-4m0 0v-4m0 8h-4m4 0h4m-4-4v-4m-4 8H5m14 0h-3m-8-2v-4m4 4v-4m0 0v-4m0 8h-4m4 0h4m-4-4v-4m-4 8H5m14 0h-3m-8-2v-4m4 4v-4m0 0v-4m0 8h-4m4 0h4m-4-4v-4m-4 8H5m14 0h-3m-8-2v-4m4 4v-4m0 0v-4m0 8h-4m4 0h4m-4-4v-4m-4 8H5m14 0h-3m-8-2v-4m4 4v-4m0 0v-4m0 8h-4m4 0h4m-4-4v-4m-4 8H5m14 0h-3m-8-2v-4m4 4v-4m0 0v-4m0 8h-4m4 0h4m-4-4v-4M7 8h10M7 12h4m-4 4h4"></path></svg>
+                <p>Start a conversation. Ask anything to this Fat N!gga</p>
+            </div>
+        </div>
+
+        <!-- Input Area -->
+        <footer class="p-4 border-t border-gray-100 flex gap-3">
+            <input
+                type="text"
+                id="prompt-input"
+                placeholder="Ask your question here..."
+                class="flex-grow p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-gemini-blue"
+                onkeypress="if(event.key === 'Enter') generateContent()"
+                autocomplete="off"
+            >
+            <button
+                id="generate-button"
+                onclick="generateContent()"
+                class="px-6 py-3 bg-gemini-blue text-Black font-semibold rounded-lg shadow-md hover:bg-green-600 transition duration-300 disabled:opacity-50 disabled:cursor-not-allowed flex items-center"
+            >
+                <span id="button-text">Generate </span>
+                <div id="loading-spinner" class="hidden animate-spin rounded-full h-5 w-5 border-t-2 border-b-2 border-white ml-2"></div>
+            </button>
+        </footer>
+    </div>
+
+    <script>
+        const API_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent";
+        // NOTE: The API key is left as an empty string. The canvas environment will automatically provide it.
+        const API_KEY = "AIzaSyAJNWrG7NO3xBlJZ9FPYAXGNJgmqEibzDY"; 
+
+        const outputDiv = document.getElementById('chat-output');
+        const promptInput = document.getElementById('prompt-input');
+        const generateButton = document.getElementById('generate-button');
+        const buttonText = document.getElementById('button-text');
+        const loadingSpinner = document.getElementById('loading-spinner');
+
+        // Utility function for exponential backoff retry logic
+        async function exponentialBackoffFetch(url, options, maxRetries = 5) {
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const response = await fetch(url, options);
+
+                    if (response.status === 429 || response.status >= 500) {
+                        // Retry for rate limiting (429) or server errors (5xx)
+                        const delay = Math.pow(2, i) * 1000 + Math.random() * 1000;
+                        console.warn(`Attempt ${i + 1} failed with status ${response.status}. Retrying in ${delay.toFixed(0)}ms...`);
+                        if (i === maxRetries - 1) throw new Error(`API failed after ${maxRetries} attempts.`);
+                        await new Promise(resolve => setTimeout(resolve, delay));
+                        continue;
+                    }
+
+                    if (!response.ok) {
+                        const errorText = await response.text();
+                        throw new Error(`API request failed with status ${response.status}: ${errorText}`);
+                    }
+
+                    return response;
+                } catch (error) {
+                    if (i === maxRetries - 1) throw error;
+                    // For network errors or unexpected exceptions, apply backoff and retry
+                    const delay = Math.pow(2, i) * 1000 + Math.random() * 1000;
+                    console.error(`Attempt ${i + 1} failed due to network error: ${error.message}. Retrying in ${delay.toFixed(0)}ms...`);
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                }
+            }
+        }
+
+        function setGenerating(isGenerating) {
+            generateButton.disabled = isGenerating;
+            promptInput.disabled = isGenerating;
+            if (isGenerating) {
+                buttonText.textContent = 'Generating...';
+                loadingSpinner.classList.remove('hidden');
+            } else {
+                buttonText.textContent = 'Generate';
+                loadingSpinner.classList.add('hidden');
+            }
+        }
+
+        function appendMessage(role, text, sources = []) {
+            // Remove the initial prompt message if present
+            const initialMessage = outputDiv.querySelector('.h-full');
+            if (initialMessage) {
+                outputDiv.innerHTML = '';
+            }
+
+            const isUser = role === 'user';
+            const messageContainer = document.createElement('div');
+            messageContainer.className = `flex ${isUser ? 'justify-end' : 'justify-start'}`;
+
+            const messageBubble = document.createElement('div');
+            messageBubble.className = `max-w-3xl p-4 rounded-xl shadow-sm ${
+                isUser ? 'bg-gemini-blue text-white' : 'bg-gray-100 text-gemini-dark'
+            }`;
+            messageBubble.innerHTML = `<p class="whitespace-pre-wrap">${text}</p>`;
+
+            messageContainer.appendChild(messageBubble);
+            outputDiv.appendChild(messageContainer);
+
+            // Append citations if they exist
+            if (sources.length > 0 && !isUser) {
+                const citationContainer = document.createElement('div');
+                citationContainer.className = 'mt-2 text-xs text-gray-500 flex flex-wrap gap-2 ml-4';
+                
+                // Add a small header for context
+                const header = document.createElement('span');
+                header.textContent = 'Sources:';
+                header.className = 'font-bold mr-1 text-gemini-dark';
+                citationContainer.appendChild(header);
+
+                sources.forEach((source, index) => {
+                    const link = document.createElement('a');
+                    link.href = source.uri;
+                    link.target = '_blank';
+                    link.rel = 'noopener noreferrer';
+                    // Use a shortened title for clean display
+                    const displayTitle = source.title ? (source.title.length > 50 ? source.title.substring(0, 50) + '...' : source.title) : `Source ${index + 1}`;
+                    link.textContent = displayTitle;
+                    link.title = source.title || source.uri; // Full title as tooltip
+                    link.className = 'citation-item';
+                    citationContainer.appendChild(link);
+                });
+                outputDiv.appendChild(citationContainer);
+            }
+
+            // Scroll to the latest message
+            outputDiv.scrollTop = outputDiv.scrollHeight;
+        }
+
+        async function generateContent() {
+            const userQuery = promptInput.value.trim();
+            if (!userQuery) return;
+
+            // 1. Display user message and clear input
+            appendMessage('user', userQuery);
+            promptInput.value = '';
+            setGenerating(true);
+
+            // Define the System Instruction and Payload
+            const systemPrompt = "You are a helpful and creative AI assistant. Provide concise, clear, and well-structured answers based on the information you find. Always cite your sources.";
+            
+            const payload = {
+                contents: [{ parts: [{ text: userQuery }] }],
+                
+                // Enable Google Search grounding to ensure up-to-date information
+                tools: [{ "google_search": {} }], 
+
+                systemInstruction: {
+                    parts: [{ text: systemPrompt }]
+                },
+            };
+
+            try {
+                const url = `${API_URL}${API_KEY ? `?key=${API_KEY}` : ''}`;
+                
+                const response = await exponentialBackoffFetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                const result = await response.json();
+                const candidate = result.candidates?.[0];
+
+                let generatedText = "Sorry, I couldn't process that request.";
+                let sources = [];
+
+                if (candidate && candidate.content?.parts?.[0]?.text) {
+                    generatedText = candidate.content.parts[0].text;
+
+                    // Extract grounding sources
+                    const groundingMetadata = candidate.groundingMetadata;
+                    if (groundingMetadata && groundingMetadata.groundingAttributions) {
+                        sources = groundingMetadata.groundingAttributions
+                            .map(attribution => ({
+                                uri: attribution.web?.uri,
+                                title: attribution.web?.title,
+                            }))
+                            .filter(source => source.uri); // Only keep valid sources
+                    }
+                }
+                
+                // 2. Display AI response and citations
+                appendMessage('ai', generatedText, sources);
+
+            } catch (error) {
+                console.error("Gemini API Error:", error);
+                appendMessage('ai', `An error occurred: ${error.message}. Please check the console for details.`);
+            } finally {
+                setGenerating(false);
+            }
+        }
+    </script>
+</body>
+</html>
